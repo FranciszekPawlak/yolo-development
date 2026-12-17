@@ -153,7 +153,13 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 								onKeyDown={(e) => e.key === "Enter" && setPost(item)}
 								className="h-[90px] w-[60px] cursor-pointer rounded-l-sm"
 								alt="media poster"
-								src={getImage(item?.poster).fit("scale").quality(1).url()}
+								// 3x the 60x90 CSS box, so covers stay sharp on high-DPI screens
+								src={getImage(item?.poster)
+									.width(180)
+									.height(270)
+									.fit("scale")
+									.quality(80)
+									.url()}
 							/>
 						)}
 					</div>
