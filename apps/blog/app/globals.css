@@ -5,7 +5,3 @@
 ::-webkit-scrollbar {
 	display: none;
 }
-
-#book-summary article p {
-	margin-bottom: 8px;
-}

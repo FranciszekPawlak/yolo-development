@@ -5,13 +5,11 @@ import type { SanityDocument } from "@sanity/client";
 import { useState } from "react";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { getImage } from "~/api/image";
-import { BookDetails } from "./BookDetails";
 
 const INFINITE_SCROLL_LIMIT = 10;
 const FROM_YEAR = 2022;
 
 export const Books = ({ data }: { data: SanityDocument[] }) => {
-	const [post, setPost] = useState<SanityDocument | null>(null);
 	const [items, setItems] = useState<SanityDocument[]>(
 		data.slice(0, INFINITE_SCROLL_LIMIT),
 	);
@@ -87,12 +85,6 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 			next={getNextElements}
 			loader={<h4 className="text-center font-gothic">loading...</h4>}
 		>
-			<span className="mb-2 flex animate-pulse items-center justify-center text-center font-montserrat text-sm">
-				Bruh click the book cover to show short summary with AI bruh.. !!!111
-				<span className="ml-2 inline-block text-xl mix-blend-plus-lighter grayscale">
-					✨
-				</span>
-			</span>
 			<div className="mb-3 flex items-end justify-between">
 				<div className="flex space-x-2">
 					<select
@@ -149,9 +141,7 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 						</div>
 						{item.poster && (
 							<img
-								onClick={() => setPost(item)}
-								onKeyDown={(e) => e.key === "Enter" && setPost(item)}
-								className="h-[90px] w-[60px] cursor-pointer rounded-l-sm"
+								className="h-[90px] w-[60px] rounded-l-sm"
 								alt="media poster"
 								// 3x the 60x90 CSS box, so covers stay sharp on high-DPI screens
 								src={getImage(item?.poster)
@@ -164,7 +154,6 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 						)}
 					</div>
 				))}
-				<BookDetails post={post} close={() => setPost(null)} />
 			</div>
 		</InfiniteScroll>
 	);
