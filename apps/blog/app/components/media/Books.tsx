@@ -2,71 +2,92 @@
 
 import Link from "next/link";
 import type { SanityDocument } from "@sanity/client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { getImage } from "~/api/image";
 
 const INFINITE_SCROLL_LIMIT = 10;
 const FROM_YEAR = 2022;
 
-export const Books = ({ data }: { data: SanityDocument[] }) => {
-	const [items, setItems] = useState<SanityDocument[]>(
-		data.slice(0, INFINITE_SCROLL_LIMIT),
+// ł/Ł is not a decomposable character, so fold it before stripping other marks.
+function normalizeSearch(value: string): string {
+	return value
+		.toLocaleLowerCase("pl")
+		.replace(/ł/g, "l")
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "");
+}
+
+function readYear(item: SanityDocument): number {
+	return new Date(item.statisticsDate).getFullYear();
+}
+
+function bookSearchText(item: SanityDocument): string {
+	const year = readYear(item);
+	return normalizeSearch(
+		[
+			item.title,
+			item.author,
+			item.genre,
+			Number.isFinite(year) ? String(year) : "",
+			item.rate ?? "",
+			item.favorite ? "favorite" : "",
+		].join(" "),
 	);
-	const [filteredData, setFilteredData] = useState<SanityDocument[]>(data);
+}
+
+function matchesQuery(item: SanityDocument, query: string): boolean {
+	const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
+	if (terms.length === 0) {
+		return true;
+	}
+	const haystack = bookSearchText(item);
+	return terms.every((term) => haystack.includes(term));
+}
+
+function matchesYear(item: SanityDocument, year: string): boolean {
+	if (year === "") {
+		return true;
+	}
+	const itemYear = readYear(item);
+	if (year.toLowerCase().includes("before")) {
+		return itemYear < FROM_YEAR;
+	}
+	return itemYear === Number(year);
+}
+
+function matchesRating(item: SanityDocument, rating: string): boolean {
+	if (rating === "") {
+		return true;
+	}
+	return Math.floor(item.rate) === Number(rating);
+}
+
+export const Books = ({ data }: { data: SanityDocument[] }) => {
+	const [query, setQuery] = useState("");
+	const [year, setYear] = useState("");
+	const [rating, setRating] = useState("");
+	const [visibleCount, setVisibleCount] = useState(INFINITE_SCROLL_LIMIT);
+
+	const filteredData = useMemo(
+		() =>
+			data.filter(
+				(item) =>
+					matchesQuery(item, query) &&
+					matchesYear(item, year) &&
+					matchesRating(item, rating),
+			),
+		[data, query, rating, year],
+	);
+
+	const items = filteredData.slice(0, visibleCount);
+
+	const resetWindow = () => {
+		setVisibleCount(INFINITE_SCROLL_LIMIT);
+	};
 
 	const getNextElements = () => {
-		setItems(filteredData.slice(0, items.length + INFINITE_SCROLL_LIMIT));
-	};
-
-	const handleYearChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-		const year = event.target.value;
-		if (year === "") {
-			filterItemsByRating("");
-			setFilteredData(data);
-			setItems(data.slice(0, INFINITE_SCROLL_LIMIT));
-		} else {
-			filterItemsByYear(year);
-		}
-	};
-
-	const handleRatingChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-		const rating = event.target.value;
-		if (rating === "") {
-			filterItemsByYear("");
-			setFilteredData(data);
-			setItems(data.slice(0, INFINITE_SCROLL_LIMIT));
-		} else {
-			filterItemsByRating(rating);
-		}
-	};
-
-	const filterItemsByYear = (year: string) => {
-		let filteredItems: SanityDocument[] = [];
-		if (year.toLowerCase().includes("before")) {
-			filteredItems = data.filter(
-				(item) => new Date(item.statisticsDate).getFullYear() < FROM_YEAR,
-			);
-		} else {
-			filteredItems = data.filter(
-				(item) => new Date(item.statisticsDate).getFullYear() === Number(year),
-			);
-		}
-		setFilteredData(filteredItems);
-		setItems(filteredItems.slice(0, INFINITE_SCROLL_LIMIT));
-	};
-
-	const filterItemsByRating = (rating: string) => {
-		let filteredItems: SanityDocument[] = [];
-		if (rating === "") {
-			filteredItems = data;
-		} else {
-			filteredItems = data.filter(
-				(item) => Math.floor(item.rate) === Number(rating),
-			);
-		}
-		setFilteredData(filteredItems);
-		setItems(filteredItems.slice(0, INFINITE_SCROLL_LIMIT));
+		setVisibleCount((count) => count + INFINITE_SCROLL_LIMIT);
 	};
 
 	const generateYearOptions = () => {
@@ -85,34 +106,57 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 			next={getNextElements}
 			loader={<h4 className="text-center font-gothic">loading...</h4>}
 		>
-			<div className="mb-3 flex items-end justify-between">
-				<div className="flex space-x-2">
-					<select
-						className="border-none bg-black text-white outline-none"
-						onChange={handleYearChange}
-					>
-						<option value="">All years</option>
-						{generateYearOptions().map((year) => (
-							<option key={year} value={year}>
-								{year}
-							</option>
-						))}
-					</select>
-					<select
-						className="border-none bg-black text-white outline-none"
-						onChange={handleRatingChange}
-					>
-						<option value="">All ratings</option>
-						{[...Array(10)].map((_, i) => (
-							<option key={i + 1} value={i + 1}>
-								{i + 1}
-							</option>
-						))}
-					</select>
+			<div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+				<input
+					type="search"
+					value={query}
+					onChange={(event) => {
+						setQuery(event.target.value);
+						resetWindow();
+					}}
+					placeholder="search"
+					aria-label="Search books"
+					autoComplete="off"
+					spellCheck={false}
+					className="w-full border-b border-zinc-700 bg-transparent px-1 py-1 font-montserrat text-base text-white outline-none placeholder:text-zinc-500 focus:border-white sm:max-w-xs sm:text-sm [&::-webkit-search-cancel-button]:invert"
+				/>
+				<div className="flex items-center justify-between sm:justify-end sm:gap-4">
+					<div className="flex space-x-2">
+						<select
+							className="border-none bg-black text-white outline-none"
+							value={year}
+							onChange={(event) => {
+								setYear(event.target.value);
+								resetWindow();
+							}}
+						>
+							<option value="">All years</option>
+							{generateYearOptions().map((option) => (
+								<option key={option} value={option}>
+									{option}
+								</option>
+							))}
+						</select>
+						<select
+							className="border-none bg-black text-white outline-none"
+							value={rating}
+							onChange={(event) => {
+								setRating(event.target.value);
+								resetWindow();
+							}}
+						>
+							<option value="">All ratings</option>
+							{[...Array(10)].map((_, i) => (
+								<option key={i + 1} value={i + 1}>
+									{i + 1}
+								</option>
+							))}
+						</select>
+					</div>
+					<span className="mr-2 block text-right font-montserrat text-sm sm:mr-0">
+						{filteredData.length} elements
+					</span>
 				</div>
-				<span className="mr-2 block text-right font-montserrat text-sm ">
-					{filteredData.length} elements
-				</span>
 			</div>
 			<div className="flex flex-col">
 				{items.map((item) => (
