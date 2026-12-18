@@ -9,6 +9,29 @@ import { getImage } from "~/api/image";
 const INFINITE_SCROLL_LIMIT = 10;
 const FROM_YEAR = 2022;
 
+function HeartIcon({
+	filled = false,
+	className,
+}: {
+	filled?: boolean;
+	className?: string;
+}) {
+	return (
+		<svg
+			aria-hidden="true"
+			className={className}
+			viewBox="0 0 24 24"
+			fill={filled ? "currentColor" : "none"}
+			stroke="currentColor"
+			strokeWidth="1.75"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			<path d="M12 20.4 4.7 13.3a4.6 4.6 0 0 1 0-6.6 4.6 4.6 0 0 1 6.6 0L12 7.4l.7-.7a4.6 4.6 0 0 1 6.6 0 4.6 4.6 0 0 1 0 6.6Z" />
+		</svg>
+	);
+}
+
 // ł/Ł is not a decomposable character, so fold it before stripping other marks.
 function normalizeSearch(value: string): string {
 	return value
@@ -63,10 +86,18 @@ function matchesRating(item: SanityDocument, rating: string): boolean {
 	return Math.floor(item.rate) === Number(rating);
 }
 
+function matchesFavorite(item: SanityDocument, favoritesOnly: boolean): boolean {
+	if (!favoritesOnly) {
+		return true;
+	}
+	return Boolean(item.favorite);
+}
+
 export const Books = ({ data }: { data: SanityDocument[] }) => {
 	const [query, setQuery] = useState("");
 	const [year, setYear] = useState("");
 	const [rating, setRating] = useState("");
+	const [favoritesOnly, setFavoritesOnly] = useState(false);
 	const [visibleCount, setVisibleCount] = useState(INFINITE_SCROLL_LIMIT);
 
 	const filteredData = useMemo(
@@ -75,9 +106,10 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 				(item) =>
 					matchesQuery(item, query) &&
 					matchesYear(item, year) &&
-					matchesRating(item, rating),
+					matchesRating(item, rating) &&
+					matchesFavorite(item, favoritesOnly),
 			),
-		[data, query, rating, year],
+		[data, favoritesOnly, query, rating, year],
 	);
 
 	const items = filteredData.slice(0, visibleCount);
@@ -152,9 +184,37 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 								</option>
 							))}
 						</select>
+						<button
+							type="button"
+							aria-pressed={favoritesOnly}
+							aria-label="Show favorites only"
+							onClick={() => {
+								setFavoritesOnly((value) => !value);
+								resetWindow();
+							}}
+							className={`inline-flex cursor-pointer items-center justify-center border-none bg-black px-1 text-white outline-none duration-300 ${favoritesOnly ? "opacity-100" : "opacity-70 hover:opacity-100"}`}
+						>
+							<HeartIcon filled={favoritesOnly} className="size-4" />
+						</button>
 					</div>
-					<span className="mr-2 block text-right font-montserrat text-sm sm:mr-0">
-						{filteredData.length} elements
+					<span
+						className="mr-2 flex items-center gap-1 font-montserrat text-sm sm:mr-0"
+						aria-label={`${filteredData.length} books`}
+					>
+						<svg
+							aria-hidden="true"
+							className="size-3.5"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="2"
+							strokeLinecap="round"
+							strokeLinejoin="round"
+						>
+							<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+							<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+						</svg>
+						{filteredData.length}
 					</span>
 				</div>
 			</div>
@@ -177,8 +237,8 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 									#{item.genre}
 								</span>
 								{item.favorite && (
-									<span className="ml-4 text-white duration-500 hover:scale-150">
-										🤍
+									<span className="ml-4 inline-flex items-center text-white duration-500 hover:scale-150">
+										<HeartIcon className="size-3.5" />
 									</span>
 								)}
 							</div>
