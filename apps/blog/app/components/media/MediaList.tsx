@@ -74,6 +74,12 @@ function matchesGenre(item: SanityDocument, genre: string): boolean {
 		.some((value) => value.trim() === normalizeSearch(genre));
 }
 
+// Whitespace is ignored so "J.R.R. Tolkien" also finds "J. R. R. Tolkien".
+function matchesCreator(item: SanityDocument, creator: string): boolean {
+	const fold = (value: string) => normalizeSearch(value).replace(/\s+/g, "");
+	return fold(item.creator ?? "").includes(fold(creator));
+}
+
 function matchesYear(item: SanityDocument, year: string): boolean {
 	if (year === "") {
 		return true;
@@ -157,6 +163,30 @@ function LineIcon({
 	);
 }
 
+function SearchTerms({
+	text,
+	onSelect,
+}: {
+	text?: string;
+	onSelect: (term: string) => void;
+}) {
+	return text?.split(",").map((part, index) => {
+		const term = part.trim();
+		return (
+			<Fragment key={term}>
+				{index > 0 && ", "}
+				<button
+					type="button"
+					onClick={() => onSelect(term)}
+					className="cursor-pointer hover:underline"
+				>
+					{term}
+				</button>
+			</Fragment>
+		);
+	});
+}
+
 export const MediaList = ({
 	data,
 	type,
@@ -165,8 +195,8 @@ export const MediaList = ({
 	type: string;
 }) => {
 	const [query, setQuery] = useState("");
-	// Set when the query comes from a clicked genre, so "war" does not match "Edward".
-	const [exactGenre, setExactGenre] = useState(false);
+	// A clicked genre or creator is matched against that field only, so "war" does not match "Edward".
+	const [matcher, setMatcher] = useState(() => matchesQuery);
 	const [year, setYear] = useState("");
 	const [rating, setRating] = useState("");
 	const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -177,15 +207,13 @@ export const MediaList = ({
 		() =>
 			data.filter(
 				(item) =>
-					(exactGenre
-						? matchesGenre(item, query)
-						: matchesQuery(item, query)) &&
+					matcher(item, query) &&
 					matchesYear(item, year) &&
 					matchesRating(item, rating) &&
 					matchesFavorite(item, favoritesOnly) &&
 					(kind === "" || item.kind === kind),
 			),
-		[data, exactGenre, favoritesOnly, kind, query, rating, year],
+		[data, favoritesOnly, kind, matcher, query, rating, year],
 	);
 
 	const items = filteredData.slice(0, visibleCount);
@@ -194,9 +222,9 @@ export const MediaList = ({
 		setVisibleCount(INFINITE_SCROLL_LIMIT);
 	};
 
-	const searchGenre = (genre: string) => {
-		setQuery(genre);
-		setExactGenre(true);
+	const searchFor = (phrase: string, matches: typeof matchesQuery) => {
+		setQuery(phrase);
+		setMatcher(() => matches);
 		resetWindow();
 		window.scrollTo({ top: 0, behavior: "smooth" });
 	};
@@ -228,7 +256,7 @@ export const MediaList = ({
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);
-							setExactGenre(false);
+							setMatcher(() => matchesQuery);
 							resetWindow();
 						}}
 						placeholder="search"
@@ -243,7 +271,7 @@ export const MediaList = ({
 							aria-label="Clear search"
 							onClick={() => {
 								setQuery("");
-								setExactGenre(false);
+								setMatcher(() => matchesQuery);
 								resetWindow();
 							}}
 							className="absolute inset-y-0 right-0 cursor-pointer px-1.5 text-white duration-300 hover:text-zinc-500"
@@ -336,25 +364,20 @@ export const MediaList = ({
 									{item.title}
 								</Link>
 							</span>
-							<span className="text-left text-xs italic">{item.creator}</span>
+							<span className="text-left text-xs italic">
+								<SearchTerms
+									text={item.creator}
+									onSelect={(creator) => searchFor(creator, matchesCreator)}
+								/>
+							</span>
 							<div className="flex justify-start text-xs lg:text-sm">
 								<span className="mr-4 font-bold text-white">{`${item.rate}/10`}</span>
 								<span className="mr-4 text-white">
 									#
-									{item.genre
-										?.split(",")
-										.map((genre: string, index: number) => (
-											<Fragment key={genre}>
-												{index > 0 && ", "}
-												<button
-													type="button"
-													onClick={() => searchGenre(genre.trim())}
-													className="cursor-pointer hover:underline"
-												>
-													{genre.trim()}
-												</button>
-											</Fragment>
-										))}
+									<SearchTerms
+										text={item.genre}
+										onSelect={(genre) => searchFor(genre, matchesGenre)}
+									/>
 								</span>
 								{KINDS.filter(({ value }) => value === item.kind).map(
 									({ value, icon }) => (
