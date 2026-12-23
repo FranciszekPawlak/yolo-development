@@ -17,7 +17,7 @@ export const CategoryLink = ({
 		<Link
 			href={href}
 			target={target}
-			className={`ml-8 font-gothic text-lg ${active ? "hidden" : "block"}`}
+			className={`ml-4 whitespace-nowrap font-gothic text-lg sm:ml-8 ${active ? "hidden" : "block"}`}
 		>
 			{children}
 		</Link>
