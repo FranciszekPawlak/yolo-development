@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 import { getBooks } from "~/api/media/books";
 import { getGames } from "~/api/media/games";
 import { getMovies } from "~/api/media/movies";
-import { getSeries } from "~/api/media/series";
-import { Books } from "~/components/media/Books";
 import { Categories } from "~/components/media/Categories";
+import { MediaList } from "~/components/media/MediaList";
 import { Header } from "~/ui/Header";
 import { NothingToShow } from "~/ui/NothingToShow";
 
@@ -15,8 +14,6 @@ async function getMediaData(type: string): Promise<SanityDocument[] | null> {
 			return getBooks();
 		case "movies":
 			return getMovies();
-		case "series":
-			return getSeries();
 		case "games":
 			return getGames();
 		default:
@@ -42,10 +39,7 @@ export default async function MediaPage({
 		if (data.length === 0) {
 			return <NothingToShow />;
 		}
-		if (normalizedType === "books") {
-			return <Books data={data} />;
-		}
-		return null;
+		return <MediaList key={normalizedType} data={data} type={normalizedType} />;
 	};
 
 	return (

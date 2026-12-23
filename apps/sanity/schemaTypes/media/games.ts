@@ -21,24 +21,8 @@ export default defineType({
 			type: "string",
 		}),
 		defineField({
-			name: "platform",
-			title: "Platform",
-			type: "string",
-		}),
-		defineField({
-			name: "playedPlatform",
-			title: "Played on platform",
-			type: "string",
-		}),
-		defineField({
 			name: "statisticsDate",
 			title: "Statistics Date",
-			type: "date",
-			initialValue: () => new Date().toISOString().split("T")[0],
-		}),
-		defineField({
-			name: "releaseDate",
-			title: "Release date",
 			type: "date",
 			initialValue: () => new Date().toISOString().split("T")[0],
 		}),
@@ -64,19 +48,6 @@ export default defineType({
 			name: "rate",
 			title: "Rate",
 			type: "number",
-		}),
-		defineField({
-			name: "review",
-			title: "Review",
-			type: "array",
-			of: [
-				{
-					type: "block",
-				},
-				{
-					type: "image",
-				},
-			],
 		}),
 	],
 });

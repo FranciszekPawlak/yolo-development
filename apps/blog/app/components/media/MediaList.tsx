@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import type { SanityDocument } from "@sanity/client";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { Fragment, useMemo, useState } from "react";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { getImage } from "~/api/image";
 
@@ -45,12 +45,12 @@ function readYear(item: SanityDocument): number {
 	return new Date(item.statisticsDate).getFullYear();
 }
 
-function bookSearchText(item: SanityDocument): string {
+function searchText(item: SanityDocument): string {
 	const year = readYear(item);
 	return normalizeSearch(
 		[
 			item.title,
-			item.author,
+			item.creator,
 			item.genre,
 			Number.isFinite(year) ? String(year) : "",
 			item.rate ?? "",
@@ -64,8 +64,14 @@ function matchesQuery(item: SanityDocument, query: string): boolean {
 	if (terms.length === 0) {
 		return true;
 	}
-	const haystack = bookSearchText(item);
+	const haystack = searchText(item);
 	return terms.every((term) => haystack.includes(term));
+}
+
+function matchesGenre(item: SanityDocument, genre: string): boolean {
+	return normalizeSearch(item.genre ?? "")
+		.split(",")
+		.some((value) => value.trim() === normalizeSearch(genre));
 }
 
 function matchesYear(item: SanityDocument, year: string): boolean {
@@ -86,36 +92,113 @@ function matchesRating(item: SanityDocument, rating: string): boolean {
 	return Math.floor(item.rate) === Number(rating);
 }
 
-function matchesFavorite(item: SanityDocument, favoritesOnly: boolean): boolean {
+function matchesFavorite(
+	item: SanityDocument,
+	favoritesOnly: boolean,
+): boolean {
 	if (!favoritesOnly) {
 		return true;
 	}
 	return Boolean(item.favorite);
 }
 
-export const Books = ({ data }: { data: SanityDocument[] }) => {
+const COUNT_ICONS: Record<string, string[]> = {
+	books: [
+		"M4 19.5A2.5 2.5 0 0 1 6.5 17H20",
+		"M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+	],
+	games: [
+		"M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6z",
+		"M6 12h4M8 10v4M15 13h.01M18 11h.01",
+	],
+};
+
+const KINDS = [
+	{
+		value: "movie",
+		label: "movies",
+		icon: [
+			"M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+			"M7 3v18M17 3v18M2 12h20M2 7.5h5M2 16.5h5M17 7.5h5M17 16.5h5",
+		],
+	},
+	{
+		value: "series",
+		label: "series",
+		icon: [
+			"M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z",
+			"M17 2l-5 5-5-5",
+		],
+	},
+];
+
+function LineIcon({
+	paths,
+	className,
+}: {
+	paths: string[];
+	className: string;
+}) {
+	return (
+		<svg
+			aria-hidden="true"
+			className={className}
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		>
+			{paths.map((path) => (
+				<path key={path} d={path} />
+			))}
+		</svg>
+	);
+}
+
+export const MediaList = ({
+	data,
+	type,
+}: {
+	data: SanityDocument[];
+	type: string;
+}) => {
 	const [query, setQuery] = useState("");
+	// Set when the query comes from a clicked genre, so "war" does not match "Edward".
+	const [exactGenre, setExactGenre] = useState(false);
 	const [year, setYear] = useState("");
 	const [rating, setRating] = useState("");
 	const [favoritesOnly, setFavoritesOnly] = useState(false);
+	const [kind, setKind] = useState("");
 	const [visibleCount, setVisibleCount] = useState(INFINITE_SCROLL_LIMIT);
 
 	const filteredData = useMemo(
 		() =>
 			data.filter(
 				(item) =>
-					matchesQuery(item, query) &&
+					(exactGenre
+						? matchesGenre(item, query)
+						: matchesQuery(item, query)) &&
 					matchesYear(item, year) &&
 					matchesRating(item, rating) &&
-					matchesFavorite(item, favoritesOnly),
+					matchesFavorite(item, favoritesOnly) &&
+					(kind === "" || item.kind === kind),
 			),
-		[data, favoritesOnly, query, rating, year],
+		[data, exactGenre, favoritesOnly, kind, query, rating, year],
 	);
 
 	const items = filteredData.slice(0, visibleCount);
 
 	const resetWindow = () => {
 		setVisibleCount(INFINITE_SCROLL_LIMIT);
+	};
+
+	const searchGenre = (genre: string) => {
+		setQuery(genre);
+		setExactGenre(true);
+		resetWindow();
+		window.scrollTo({ top: 0, behavior: "smooth" });
 	};
 
 	const getNextElements = () => {
@@ -139,21 +222,38 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 			loader={<h4 className="text-center font-gothic">loading...</h4>}
 		>
 			<div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-				<input
-					type="search"
-					value={query}
-					onChange={(event) => {
-						setQuery(event.target.value);
-						resetWindow();
-					}}
-					placeholder="search"
-					aria-label="Search books"
-					autoComplete="off"
-					spellCheck={false}
-					className="w-full border-b border-zinc-700 bg-transparent px-1 py-1 font-montserrat text-base text-white outline-none placeholder:text-zinc-500 focus:border-white sm:max-w-xs sm:text-sm [&::-webkit-search-cancel-button]:invert"
-				/>
+				<div className="relative w-full sm:max-w-xs">
+					<input
+						type="search"
+						value={query}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							setExactGenre(false);
+							resetWindow();
+						}}
+						placeholder="search"
+						aria-label={`Search ${type}`}
+						autoComplete="off"
+						spellCheck={false}
+						className="w-full border-b border-zinc-700 bg-transparent py-1 pr-7 pl-1 font-montserrat text-base text-white outline-none placeholder:text-zinc-500 focus:border-white sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+					/>
+					{query && (
+						<button
+							type="button"
+							aria-label="Clear search"
+							onClick={() => {
+								setQuery("");
+								setExactGenre(false);
+								resetWindow();
+							}}
+							className="absolute inset-y-0 right-0 cursor-pointer px-1.5 text-white duration-300 hover:text-zinc-500"
+						>
+							<LineIcon paths={["M6 6l12 12M18 6 6 18"]} className="size-4" />
+						</button>
+					)}
+				</div>
 				<div className="flex items-center justify-between sm:justify-end sm:gap-4">
-					<div className="flex space-x-2">
+					<div className="flex space-x-1 sm:space-x-2">
 						<select
 							className="border-none bg-black text-white outline-none"
 							value={year}
@@ -196,24 +296,30 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 						>
 							<HeartIcon filled={favoritesOnly} className="size-4" />
 						</button>
+						{type === "movies" &&
+							KINDS.map(({ value, label, icon }) => (
+								<button
+									key={value}
+									type="button"
+									aria-pressed={kind === value}
+									aria-label={`Show ${label} only`}
+									onClick={() => {
+										setKind(kind === value ? "" : value);
+										resetWindow();
+									}}
+									className={`inline-flex cursor-pointer items-center justify-center rounded-sm px-1 outline-none duration-300 ${kind === value ? "bg-white text-black" : "text-white opacity-70 hover:opacity-100"}`}
+								>
+									<LineIcon paths={icon} className="size-4" />
+								</button>
+							))}
 					</div>
 					<span
 						className="mr-2 flex items-center gap-1 font-montserrat text-sm sm:mr-0"
-						aria-label={`${filteredData.length} books`}
+						aria-label={`${filteredData.length} ${type}`}
 					>
-						<svg
-							aria-hidden="true"
-							className="size-3.5"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						>
-							<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-							<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-						</svg>
+						{type !== "movies" && (
+							<LineIcon paths={COUNT_ICONS[type]} className="size-3.5" />
+						)}
 						{filteredData.length}
 					</span>
 				</div>
@@ -230,12 +336,37 @@ export const Books = ({ data }: { data: SanityDocument[] }) => {
 									{item.title}
 								</Link>
 							</span>
-							<span className="text-left text-xs italic">{item.author}</span>
+							<span className="text-left text-xs italic">{item.creator}</span>
 							<div className="flex justify-start text-xs lg:text-sm">
 								<span className="mr-4 font-bold text-white">{`${item.rate}/10`}</span>
-								<span className="mr-4 cursor-pointer text-white hover:underline">
-									#{item.genre}
+								<span className="mr-4 text-white">
+									#
+									{item.genre
+										?.split(",")
+										.map((genre: string, index: number) => (
+											<Fragment key={genre}>
+												{index > 0 && ", "}
+												<button
+													type="button"
+													onClick={() => searchGenre(genre.trim())}
+													className="cursor-pointer hover:underline"
+												>
+													{genre.trim()}
+												</button>
+											</Fragment>
+										))}
 								</span>
+								{KINDS.filter(({ value }) => value === item.kind).map(
+									({ value, icon }) => (
+										<span
+											key={value}
+											title={value}
+											className="inline-flex items-center text-white"
+										>
+											<LineIcon paths={icon} className="size-3.5" />
+										</span>
+									),
+								)}
 								{item.favorite && (
 									<span className="ml-4 inline-flex items-center text-white duration-500 hover:scale-150">
 										<HeartIcon className="size-3.5" />

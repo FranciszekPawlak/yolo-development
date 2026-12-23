@@ -31,6 +31,9 @@ export const Categories = ({ type }: { type: string }) => {
 				<CategoryLink href="/media/books" active={type === "books"}>
 					books
 				</CategoryLink>
+				<CategoryLink href="/media/movies" active={type === "movies"}>
+					movies & series
+				</CategoryLink>
 				<CategoryLink href="/media/games" active={type === "games"}>
 					games
 				</CategoryLink>
